@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Reference squads: on the Players page, load an invented squad for either team, from the Premier League down to the National League, without a career save. The starting XI is picked by position for the team's tactic. Squads come from the macOS port (Fm-Match-Lab, MIT); see THIRD_PARTY_NOTICES.md.
+
 ## v1126 · 2026-11-26
 
 - 统一 Windows EXE 新增 Xbox PC / Game Pass 版 FM27 `27.1.1+2511875` 的原版引擎适配。支持自动发现常见 Xbox 安装目录，手动选择时可使用游戏的 `Content` 目录。感谢 [seva324](https://github.com/seva324) 的 [PR #24](https://github.com/lqf0624/fm-tactics-lab/pull/24)。

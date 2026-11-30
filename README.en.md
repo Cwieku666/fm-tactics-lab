@@ -93,6 +93,8 @@ Start with the included player inputs and choose each side's starting lineup. Bo
 
 ![Player attributes and whole-squad editing](docs/screenshots/players.png)
 
+**Reference squads.** No career save? On the Players page, open "Reference squad", choose a level (Premier League top, middle or bottom eight, Championship, League One, League Two or National League) and press "Load reference squad". The current team gets an invented 23-man squad calibrated on FM27's player database, and the starting XI is picked by position for the team's tactic. Load the same level on both sides to test tactics on equal squads, or different levels to see how a tactic travels. The players are synthetic: no real player, save or game file is included. Squads bound to a career save keep the save's players, so the panel is hidden for them.
+
 ### 2. Import or edit a tactic
 
 Open **战术板** (Tactics Board):

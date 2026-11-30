@@ -1891,5 +1891,12 @@ window.FM27English = {
  "铲抢和引导脚向": "tackling and foot preferences",
  "比赛日志": "Match log",
  "主教练空缺": "Head coach vacancy",
- "助教偏好备用方案": "Assistant preference fallback"
+ "助教偏好备用方案": "Assistant preference fallback",
+ "参考阵容": "Reference squad",
+ "合成的参考球员不是真实球员": "Reference players are invented, not real people",
+ "选择水平": "Level",
+ "载入参考阵容": "Load reference squad",
+ "已载入参考阵容": "Reference squad loaded",
+ "载入参考阵容失败": "Could not load the reference squad",
+ "请选择主队或客队": "Choose the home or away team"
 };

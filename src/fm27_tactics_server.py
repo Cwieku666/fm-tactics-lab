@@ -29,6 +29,7 @@ import fm27_phase_inputs as phase_inputs
 import fm27_profiles as profiles
 import fm27_fmf
 import fm27_tactic_pool
+import desktop_reference_squads
 import fm27_match_events
 import desktop_generation_protocol
 import desktop_attribute_analysis as attribute_analysis
@@ -1208,6 +1209,7 @@ class TacticsApi:
         if path=='/api/desktop-presence':return self.send(DESKTOP_PRESENCE.status())
         if path=='/api/locale':return self.send(desktop_locale.system_language())
         if path=='/api/catalog':return self.send(CATALOG)
+        if path=='/api/reference-squads':return self.send(desktop_reference_squads.info())
         if path=='/api/defaults':return self.send(DEFAULT)
         if path=='/api/phase-defaults':return self.send(phase_inputs.pack(DEFAULT,CATALOG))
         if path=='/api/status':return self.send({'engine':'original_native','engine_compatibility':ENGINE_COMPATIBILITY,'server_pid':os.getpid(),'application_version':'v1126','execution_available':execution_available(),'fmf_version_validation':'original_game_reader','fixture_me_version':'26.8.0.0','independent':True,'team_groups':len(GROUPS),'team_options':sum(len(g['options'])for g in GROUPS.values()),'player_groups':17,'roles':79,'batch':{'max_matches_per_variant':10000,**worker_limits(),'isolation':'bounded_reused_native_sessions','jobs_per_native_session':None,'session_policy':'remaining_batch_lane_when_supported','postprocess_workers':2,'whole_match_automatic_retries':0}})
@@ -1412,6 +1414,11 @@ class TacticsApi:
             if path=='/api/pool/import-fmf':return self.send(import_pool_fmf(data))
             if path=='/api/export-fmf':return self.send(export_fmf(data))
             if path=='/api/export-setpiece':return self.send(export_setpiece(data))
+            if path=='/api/reference-squads/apply':
+                side=data.get('side')
+                if type(side)is not int or side not in (0,1):raise ValueError('请选择主队或客队')
+                squad=desktop_reference_squads.apply(sys.modules[__name__],validate_scenario(data['scenario']),side,data.get('tier'))
+                return self.send({'scenario':validate_scenario(squad)})
             if path=='/api/validate':return self.send({'scenario':validate_scenario(data),'records':(len(encode_scenario(data))-12)//20})
             if path=='/api/phase-plan':return self.send({'scenario':phase_inputs.pack(validate_scenario(data),CATALOG)})
             if path=='/api/repair':return self.send(repair_saved_scenario(data))
@@ -1568,7 +1575,7 @@ class Handler(BaseHTTPRequestHandler):
         'batch.js', 'style.css', 'save-mode.js', 'save-mode.css', 'engine-settings.js',
         'squad-editor.js', 'tactic-pool.js', 'tactic-library.js', 'i18n.js', 'i18n-en.js',
         'desktop-transport.js', 'league-testing.js', 'player-display.js', 'attribute-analysis.js', 'tactical-analysis.js',
-        'experiment-results.js',
+        'experiment-results.js', 'reference-squads.js',
     }
 
     def send(self, value, status=200, kind='application/json; charset=utf-8'):
