@@ -229,6 +229,14 @@ def add_connection_arguments(parser):
 
 # ---- scenarios -----------------------------------------------------------------------------------------------------
 
+def label(item):
+    """A catalogue entry's display text: the lab's own UI uses `label`, falling back to `name`. The released catalogue's
+    labels are Chinese, so ids are the reliable way to refer to a group or option."""
+    if not isinstance(item, dict):
+        return str(item)
+    return str(item.get('label') or item.get('name') or item.get('id', ''))
+
+
 def set_path(scenario, path, value):
     """Sets scenario['teams'][0]['instructions']['12'] from 'teams.0.instructions.12'. The field must already exist,
     so a typo fails loudly instead of silently adding an ignored key."""

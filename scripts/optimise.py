@@ -59,7 +59,7 @@ def candidates(lab, scenario, side, groups=None):
     found = []
     skipped = 0
     for group in lab.get('/api/catalog')['team_instructions']:
-        if wanted is not None and str(group['id']) not in wanted and group['label'] not in wanted:
+        if wanted is not None and str(group['id']) not in wanted and lc.label(group) not in wanted:
             continue
         current = scenario['teams'][side]['instructions'][str(group['id'])]
         for option in group['options']:
@@ -73,7 +73,7 @@ def candidates(lab, scenario, side, groups=None):
                     skipped += 1
                     continue
                 raise
-            found.append((f'{group["label"]} = {option["label"]}', valid))
+            found.append((f'{lc.label(group)} = {lc.label(option)}', valid))
     if wanted and not found:
         raise lc.LabError('No candidates: check "groups" against `study.py options`')
     return found, skipped
@@ -86,7 +86,7 @@ def describe(scenario, side, catalog):
         value = scenario['teams'][side]['instructions'][str(group['id'])]
         option = next((o for o in group['options'] if o['id'] == value), None)
         if option:
-            labels.append(f'{group["label"]}: {option["label"]}')
+            labels.append(f'{lc.label(group)}: {lc.label(option)}')
     return labels
 
 

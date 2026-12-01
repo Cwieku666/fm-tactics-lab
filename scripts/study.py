@@ -22,7 +22,7 @@ from pathlib import Path
 import lab_client as lc
 
 TEMPLATE = {
-    'name': 'Does a higher line of engagement change results?',
+    'name': 'Attacking mentality against the control',
     'base': 'defaults',
     'squads': [{'side': 0, 'tier': 'pl-middle'}, {'side': 1, 'tier': 'pl-middle'}],
     'side': 0,
@@ -31,8 +31,9 @@ TEMPLATE = {
     'conditions': {
         'control': {},
         'mentality-attacking': {'set': {'teams.0.mentality': 6}},
-        'example-instruction': {'instructions': {'<group label or id from "options">': '<option label or id>'}},
     },
+    '_how_to_add_an_instruction': 'Run "study.py options", then add a condition such as '
+                                  '"press": {"instructions": {"<group id>": <option id>}} and delete this note.',
 }
 
 
@@ -43,13 +44,13 @@ def canonical(value):
 def resolve_instruction(lab, group, option):
     """(group id, option id) from labels or ids of this build's catalogue."""
     groups = lab.get('/api/catalog')['team_instructions']
-    found = [g for g in groups if str(g['id']) == str(group) or g['label'] == group]
+    found = [g for g in groups if str(g['id']) == str(group) or lc.label(g) == group]
     if len(found) != 1:
         raise lc.LabError(f'Unknown team instruction "{group}". Run "study.py options" to see the available ones.')
-    options = [o for o in found[0]['options'] if str(o['id']) == str(option) or o['label'] == option]
+    options = [o for o in found[0]['options'] if str(o['id']) == str(option) or lc.label(o) == option]
     if len(options) != 1:
-        raise lc.LabError(f'"{found[0]["label"]}" has no option "{option}" (it has: '
-                          + ', '.join(f'{o["label"]} [{o["id"]}]' for o in found[0]['options']) + ')')
+        raise lc.LabError(f'"{lc.label(found[0])}" has no option "{option}" (it has: '
+                          + ', '.join(f'{lc.label(o)} [{o["id"]}]' for o in found[0]['options']) + ')')
     return found[0]['id'], options[0]['id']
 
 
@@ -174,14 +175,15 @@ def report(spec, results):
 
 def command_options(lab):
     catalog = lab.get('/api/catalog')
-    print('Team instruction groups (use label or id in a condition\'s "instructions"):')
+    print('Team instruction groups. In a condition\'s "instructions" write {"<group id>": <option id>}; the ids in')
+    print('[brackets] always work, the labels are the catalogue\'s own text (Chinese in the released build).')
     for group in catalog['team_instructions']:
-        print(f'  {group["label"]} [{group["id"]}]')
+        print(f'  [{group["id"]}] {lc.label(group)}')
         for option in group['options']:
-            print(f'      {option["label"]} [{option["id"]}]')
+            print(f'      [{option["id"]}] {lc.label(option)}')
     print('\nMentalities (set "teams.<side>.mentality" to the id):')
     for item in catalog.get('mentalities', []):
-        print(f'  {item.get("label", item)} [{item.get("id", "")}]')
+        print(f'  [{item.get("id", "") if isinstance(item, dict) else ""}] {lc.label(item)}')
 
 
 def main(argv=None):

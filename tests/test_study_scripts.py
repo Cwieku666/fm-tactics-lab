@@ -260,6 +260,50 @@ class StudyTests(unittest.TestCase):
             lab.run({'teams': [team(), team()]}, [1, 2, 3], poll=0.01, say=quiet)
 
 
+class CatalogueNamingTests(unittest.TestCase):
+    """The released catalogue's labels are Chinese and some groups carry `name` instead of `label`."""
+
+    def setUp(self):
+        self.fake = FakeLab()
+        original = self.fake.request
+
+        def request(method, target, body=None):
+            status, data = original(method, target, body)
+            if target == '/api/catalog':
+                data['team_instructions'][1] = {'id': 2, 'name': '宽度', 'options': [
+                    {'id': 0, 'label': '标准'}, {'id': 1, 'label': '更宽'}, {'id': 2, 'name': '更窄'}]}
+            return status, data
+        self.fake.request = request
+        self.lab = lc.Lab(self.fake)
+
+    def test_ids_and_chinese_labels_both_resolve(self):
+        self.assertEqual(study.resolve_instruction(self.lab, '2', '1'), (2, 1))
+        self.assertEqual(study.resolve_instruction(self.lab, 2, 1), (2, 1))
+        self.assertEqual(study.resolve_instruction(self.lab, '宽度', '更宽'), (2, 1))
+        self.assertEqual(study.resolve_instruction(self.lab, '宽度', '更窄'), (2, 2))   # option with `name` only
+        with self.assertRaisesRegex(lc.LabError, r'宽度.*\[2\]'):
+            study.resolve_instruction(self.lab, '宽度', 'Wider')
+
+    def test_optimise_candidates_and_options_listing_survive_missing_labels(self):
+        base = lc.load_base(self.lab, 'defaults')
+        found, _ = optimise.candidates(self.lab, base, 0)
+        self.assertIn('宽度 = 更宽', [label for label, _ in found])
+        self.assertIn('宽度: 标准', optimise.describe(base, 0, self.lab.get('/api/catalog')))
+        import contextlib
+        import io
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            study.command_options(self.lab)
+        text = buffer.getvalue()
+        self.assertIn('[2] 宽度', text)
+        self.assertIn('[2] 更窄', text)
+
+    def test_condition_by_ids_plays(self):
+        spec = {'seeds': {'first': 1, 'count': 20}, 'conditions': {'control': {}, 'wide': {'instructions': {'2': 1}}}}
+        scenarios, _, _, _ = study.prepare(self.lab, spec)
+        self.assertEqual(scenarios['wide']['teams'][0]['instructions']['2'], 1)
+
+
 class OptimiseTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -388,8 +432,7 @@ class CommandLineTests(unittest.TestCase):
                 optimise.validate_spec(spec)
             else:
                 lab = lc.Lab(FakeLab())
-                spec['conditions'] = {k: v for k, v in spec['conditions'].items() if k != 'example-instruction'}
-                study.prepare(lab, spec)
+                study.prepare(lab, spec)   # the generated template runs as it is, without hand edits
 
     def test_unreachable_lab_gives_a_one_line_error(self):
         with tempfile.TemporaryDirectory() as tmp:
