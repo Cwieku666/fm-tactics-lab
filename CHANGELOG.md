@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Scripted studies: `scripts/study.py` (paired multi-condition studies with a report) and `scripts/optimise.py` (greedy team-instruction search confirmed on fresh seeds) drive the local API; `scripts/lab_client.py` is their shared client (HTTP or the desktop stdio protocol). Standard library only; tests run against a fake lab.
 - Reference squads: on the Players page, load an invented squad for either team, from the Premier League down to the National League, without a career save. The starting XI is picked by position for the team's tactic. Squads come from the macOS port (Fm-Match-Lab, MIT); see THIRD_PARTY_NOTICES.md.
 
 ## v1126 · 2026-11-26

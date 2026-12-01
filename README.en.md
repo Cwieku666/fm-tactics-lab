@@ -142,6 +142,25 @@ Example: six completed matches per variant, showing the comparison, xG, shots, p
 
 With 100 matches per variant, the tool runs 100 reference matches and 100 edited matches: 200 in total. The saved reference contains the entire setup, so changing one thing at a time makes the comparison easier to interpret.
 
+## Scripted studies and instruction search
+
+Two command-line tools drive the lab's local API, so a whole study can be written down once, rerun and shared. They need only Python 3 and a running lab. Reference squads (above) make the starting teams reproducible.
+
+```
+python scripts/study.py template > study.json     # a starting spec
+python scripts/study.py options                   # team instruction groups and options of your build
+python scripts/study.py run study.json            # writes study_out/report.md
+python scripts/optimise.py template > search.json
+python scripts/optimise.py run search.json --dry-run   # how many matches it could need
+python scripts/optimise.py run search.json
+```
+
+- **study.py** plays every condition of the spec (changes to the tested team) on the same seeds and reports paired differences with 95% intervals, t and p against the first condition, the control. Conditions set team instructions by label or id, or any scenario field by path (`teams.0.mentality`).
+- **optimise.py** tries every one-option change to the team instructions, takes the most promising on a small screening set of seeds, and adopts it only if it is also better on fresh seeds never used for choosing. It repeats for up to `max_rounds` and writes `best_scenario.json` plus a report. The fresh-seed check matters: the best of dozens of candidates looks good on the seeds that picked it even when nothing is really better.
+- Both save every finished condition and skip it on a rerun, so an interrupted run resumes. Ctrl+C cancels the running batch in the lab. The lab runs one batch at a time; the scripts wait while another batch is running.
+- Connection: a source-edition lab (`python scripts/run.py --game-root ...`) is reached at `http://127.0.0.1:18765` (`--url` to change it). The released EXE keeps its backend private, so with it use `--spawn "python build/source/desktop_server.py"` after setting the `FM27_*` variables the way `scripts/run.py` does.
+- Matches are real engine matches: a 200-match study of three conditions is 600 matches. Check the estimate with `--dry-run` before a long search.
+
 ## Reading the numbers
 
 | Question | Look at |
