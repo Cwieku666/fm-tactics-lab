@@ -390,7 +390,10 @@ class StdioTransportTests(unittest.TestCase):
         print("not a protocol line", flush=True)
         for line in sys.stdin:
             frame = json.loads(line)
-            if frame["target"] == "/api/defaults":
+            if frame["target"] == "/api/cwd":
+                import os
+                reply = {"id": frame["id"], "status": 200, "data": {"cwd": os.getcwd(), "engine": os.environ.get("FM27_ENGINE_ROOT")}}
+            elif frame["target"] == "/api/defaults":
                 reply = {"id": frame["id"], "status": 200, "data": {"echo": json.loads(frame["body"]) if "body" in frame else None}}
             else:
                 reply = {"id": frame["id"], "status": 404, "data": {"error": "nope"}}
@@ -419,6 +422,96 @@ class StdioTransportTests(unittest.TestCase):
             script.write_text('import sys; sys.exit(3)', encoding='utf8')
             with self.assertRaisesRegex(lc.LabError, 'exited'):
                 lc.StdioTransport([sys.executable, str(script)], ready_timeout=30)
+
+
+class AppBackendTests(unittest.TestCase):
+    """--from-app: the released app's own unpacked backend, launched the way tauri/src/backend.rs launches it."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.local = Path(self.tmp.name) / 'Local'
+        self.data = self.local / 'FM27TacticsDesktop'
+        self.environ = {'LOCALAPPDATA': str(self.local), 'PATH': 'x', 'FM27_GAME_ROOT': 'stale', 'FM27_OTHER': '1',
+                        'fm27_lower': '1'}
+
+    def release(self, data, name, age):
+        directory = data / 'releases' / name
+        for part in ('python/python.exe', 'source/desktop_server.py', 'engine/marker'):
+            (directory / part).parent.mkdir(parents=True, exist_ok=True)
+            (directory / part).write_text('x')
+        ready = directory / '.ready'
+        ready.write_text('hash')
+        import os
+        os.utime(ready, (1_000_000 + age, 1_000_000 + age))
+        return directory
+
+    def test_launches_the_newest_unpacked_release_like_the_app_does(self):
+        self.release(self.data, 'tauri-old00000000000000000', 1)
+        new = self.release(self.data, 'tauri-new00000000000000000', 2)
+        (self.data / 'releases' / 'tauri-half').mkdir()   # an unfinished unpack has no .ready and is ignored
+        command, env, cwd = lc.app_backend(environ=self.environ, game_root=r'H:\Games\FM27')
+        self.assertEqual(command[0], str(new / 'python' / 'python.exe'))
+        self.assertEqual(command[1:9], ['-E', '-s', '-B', '-u', '-X', 'utf8', '-X', 'faulthandler'])
+        self.assertEqual(command[-1], str(new / 'source' / 'desktop_server.py'))
+        self.assertEqual(env['FM27_ENGINE_ROOT'], str(new / 'engine'))
+        self.assertEqual(env['FM27_DESKTOP_DATA'], str(self.data))
+        self.assertEqual(env['FM27_GAME_ROOT'], r'H:\Games\FM27')
+        self.assertEqual(env['FM27_UI_LANGUAGE'], 'en')
+        self.assertNotIn('FM27_OTHER', env)       # stale FM27_* variables are dropped, as the app does
+        self.assertNotIn('fm27_lower', env)
+        self.assertEqual(env['PATH'], 'x')
+        self.assertEqual(cwd, str(new / 'engine'))
+
+    def test_game_root_is_left_to_the_backend_when_not_given(self):
+        self.release(self.data, 'tauri-a0000000000000000000', 1)
+        _, env, _ = lc.app_backend(environ=self.environ)
+        self.assertNotIn('FM27_GAME_ROOT', env)    # the backend reads game-root.txt or auto-detects
+
+    def test_a_moved_data_folder_is_found_through_the_apps_settings_file(self):
+        moved = Path(self.tmp.name) / 'Elsewhere'
+        self.release(moved, 'tauri-b0000000000000000000', 1)
+        self.local.mkdir(parents=True)
+        (self.local / 'FM27TacticsDesktop.settings.json').write_text(
+            json.dumps({'data_directory': str(moved)}), encoding='utf-8-sig')
+        _, env, _ = lc.app_backend(environ=self.environ)
+        self.assertEqual(env['FM27_DESKTOP_DATA'], str(moved))
+        explicit = Path(self.tmp.name) / 'Explicit'
+        self.release(explicit, 'tauri-c0000000000000000000', 1)
+        _, env, _ = lc.app_backend(str(explicit), environ=self.environ)
+        self.assertEqual(env['FM27_DESKTOP_DATA'], str(explicit))
+
+    def test_clear_errors_when_nothing_is_unpacked(self):
+        with self.assertRaisesRegex(lc.LabError, 'Start the FM27 Tactics Lab app once'):
+            lc.app_backend(environ=self.environ)
+        with self.assertRaisesRegex(lc.LabError, 'LOCALAPPDATA'):
+            lc.app_backend(environ={})
+        release = self.release(self.data, 'tauri-d0000000000000000000', 1)
+        (release / 'python' / 'python.exe').unlink()
+        with self.assertRaisesRegex(lc.LabError, 'incomplete'):
+            lc.app_backend(environ=self.environ)
+
+    def test_working_directory_reaches_the_backend_process(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / 'backend.py'
+            script.write_text(StdioTransportTests.BACKEND, encoding='utf8')
+            work = Path(tmp) / 'engine'
+            work.mkdir()
+            transport = lc.StdioTransport([sys.executable, str(script)], cwd=str(work), ready_timeout=30,
+                                          request_timeout=30)
+            try:
+                self.assertEqual(Path(lc.Lab(transport).get('/api/cwd')['cwd']).resolve(), work.resolve())
+            finally:
+                transport.close()
+
+    def test_command_line_flags_are_registered(self):
+        import argparse
+        parser = argparse.ArgumentParser()
+        lc.add_connection_arguments(parser)
+        args = parser.parse_args(['--from-app', '--data-dir', 'D', '--game-root', 'G'])
+        self.assertTrue(args.from_app)
+        self.assertEqual((args.data_dir, args.game_root), ('D', 'G'))
+        self.assertFalse(parser.parse_args([]).from_app)
 
 
 class CommandLineTests(unittest.TestCase):

@@ -14,6 +14,7 @@ import itertools
 import json
 import math
 import os
+from pathlib import Path
 import shlex
 import subprocess
 import threading
@@ -67,10 +68,10 @@ class HttpTransport:
 class StdioTransport:
     """Starts `command + ['--stdio']` and speaks the desktop app's line protocol to it."""
 
-    def __init__(self, command, env=None, ready_timeout=300, request_timeout=900):
+    def __init__(self, command, env=None, cwd=None, ready_timeout=300, request_timeout=900):
         self.request_timeout = request_timeout
         self.process = subprocess.Popen(list(command) + ['--stdio'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        env=env)
+                                        env=env, cwd=cwd)
         self.ids = itertools.count(1)
         self.replies = {}
         self.ready = False
@@ -209,11 +210,57 @@ class Lab:
         return job
 
 
+APP_NAME = 'FM27TacticsDesktop'   # the app's data folder under %LOCALAPPDATA%, and the stem of its settings file
+
+
+def app_backend(data_dir=None, game_root=None, environ=None):
+    """(command, environment, working directory) that start the backend the released app already unpacked.
+
+    The app unpacks its own Python, backend code and engine to <data>/releases/tauri-<hash>/ on first start and runs
+    `python.exe -E -s -B -u -X utf8 source/desktop_server.py --stdio` there with FM27_ENGINE_ROOT, FM27_DESKTOP_DATA and
+    optionally FM27_GAME_ROOT set (tauri/src/backend.rs). This builds the same launch, so no compiler is needed. If no
+    game folder is given, the backend finds it the way the app does (its saved game-root.txt, then auto-detection).
+    Close the app first: two backends must not share one data folder."""
+    environ = os.environ if environ is None else environ
+    local = environ.get('LOCALAPPDATA')
+    if data_dir is None:
+        if not local:
+            raise LabError('LOCALAPPDATA is not set; pass --data-dir (the app\'s data folder).')
+        data = Path(local) / APP_NAME
+        try:   # the app lets the user move its data folder and remembers it here
+            saved = json.loads((Path(local) / f'{APP_NAME}.settings.json').read_text(encoding='utf-8-sig'))
+            data = Path(saved['data_directory'])
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    else:
+        data = Path(data_dir)
+    releases = data / 'releases'
+    ready = sorted((d for d in releases.glob('tauri-*') if (d / '.ready').is_file()),
+                   key=lambda d: (d / '.ready').stat().st_mtime) if releases.is_dir() else []
+    if not ready:
+        raise LabError(f'No unpacked app backend under {releases}. Start the FM27 Tactics Lab app once (it unpacks '
+                       'itself on first run), close it, and try again; or pass --data-dir if you moved its data folder.')
+    release = ready[-1]
+    python, entry, engine = release / 'python' / 'python.exe', release / 'source' / 'desktop_server.py', release / 'engine'
+    missing = [str(p) for p in (python, entry, engine) if not p.exists()]
+    if missing:
+        raise LabError('The unpacked app backend is incomplete (missing ' + ', '.join(missing) + ').')
+    env = {k: v for k, v in environ.items() if not k.upper().startswith('FM27_')}
+    env.update(FM27_ENGINE_ROOT=str(engine), FM27_DESKTOP_DATA=str(data), FM27_UI_LANGUAGE='en')
+    if game_root:
+        env['FM27_GAME_ROOT'] = str(game_root)
+    command = [str(python), '-E', '-s', '-B', '-u', '-X', 'utf8', '-X', 'faulthandler', str(entry)]
+    return command, env, str(engine)
+
+
 def connect(args):
-    """A Lab from --url / --spawn command-line options."""
+    """A Lab from the --url / --spawn / --from-app command-line options."""
+    if getattr(args, 'from_app', False):
+        command, env, cwd = app_backend(getattr(args, 'data_dir', None), getattr(args, 'game_root', None))
+        return Lab(StdioTransport(command, env=env, cwd=cwd))
     if getattr(args, 'spawn', None):
         command = shlex.split(args.spawn, posix=os.name != 'nt')
-        return Lab(StdioTransport(command))
+        return Lab(StdioTransport(command, cwd=os.environ.get('FM27_ENGINE_ROOT') or None))
     return Lab(HttpTransport(args.url))
 
 
@@ -221,9 +268,18 @@ def add_connection_arguments(parser):
     group = parser.add_argument_group('connection (pick one)')
     group.add_argument('--url', default='http://127.0.0.1:18765',
                        help='HTTP address of a running lab (source edition: scripts/run.py). Default: %(default)s')
+    group.add_argument('--from-app', action='store_true',
+                       help='start the backend the released FM27 Tactics Lab app unpacked on its first run '
+                            '(no compiler or private assets needed). Close the app first.')
+    group.add_argument('--data-dir', metavar='DIR',
+                       help='with --from-app: the app\'s data folder (default: %%LOCALAPPDATA%%\\FM27TacticsDesktop, or '
+                            'the folder saved in the app\'s settings)')
+    group.add_argument('--game-root', metavar='DIR',
+                       help='with --from-app: the Football Manager 27 folder (default: the one the app saved or found)')
     group.add_argument('--spawn', metavar='COMMAND',
-                       help='start a backend instead, e.g. "python build/source/desktop_server.py"; --stdio is appended. '
-                            'Set the FM27_* environment variables as scripts/run.py does.')
+                       help='start a backend from a command instead, e.g. "python build/source/desktop_server.py"; '
+                            '--stdio is appended. Set the FM27_* variables as scripts/run.py does; the working '
+                            'directory is FM27_ENGINE_ROOT.')
     parser.add_argument('--workers', type=int, help='parallel native workers (default: the lab\'s recommendation)')
 
 

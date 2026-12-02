@@ -10,8 +10,9 @@ other one is compared with it on the SAME seeds, so the difference is paired (se
 matches are saved as they finish, and a rerun skips conditions already played with the same inputs, so an interrupted
 study resumes. Ctrl+C cancels the running batch in the lab.
 
-Connect to a lab started with `python scripts/run.py --game-root <FM27 folder>` (default http://127.0.0.1:18765), or
-let the script start its own backend with --spawn (see lab_client.py). Needs only the Python standard library.
+Connect with ONE of: `--from-app` (the easy way on Windows: starts the backend the released FM27 Tactics Lab app
+unpacked on its first run; close the app first), a source-edition lab started with `scripts/run.py` (default
+http://127.0.0.1:18765), or `--spawn "<command>"` (see lab_client.py). Needs only the Python standard library.
 """
 import argparse
 import hashlib
